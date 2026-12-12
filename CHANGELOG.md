@@ -20,6 +20,13 @@
   "firmware runs it below" field that was tucked away in the fan's settings;
   configurations are unchanged.
 
+### Sensors
+
+* Every NVMe drive gets a sensor of its own; with two drives only one used to
+  show up. A configuration naming the old shared sensor is moved over when
+  the machine has one drive; with several, the daemon logs it and you choose
+  the drive again.
+
 ## 1.1.1 — 2026-09-24
 
 ### Installing

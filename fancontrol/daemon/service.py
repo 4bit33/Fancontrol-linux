@@ -18,6 +18,7 @@ from typing import Any, Callable
 
 from ..core import config as config_module
 from ..core.engine import ControlEngine
+from ..core.migrate import migrate_ids
 from ..core.models import Config, validate
 from ..hw.registry import HardwareRegistry
 from ..importer.fancontrol_json import FanControlImporter
@@ -83,6 +84,12 @@ class FanControlService:
         except ValueError as exc:
             log.error("%s; starting with an empty configuration", exc)
             self.config = Config()
+
+        if migrate_ids(self.config, self.registry):
+            try:
+                config_module.save(self.config, self.config_path)
+            except OSError as exc:
+                log.warning("could not save the configuration with new sensor ids: %s", exc)
 
         if not self.config.controls:
             log.info("no controls configured yet, bootstrapping from the hardware")
