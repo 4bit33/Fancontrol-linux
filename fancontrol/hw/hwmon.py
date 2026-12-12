@@ -72,6 +72,10 @@ def _device_key(chip_dir: Path, chip_name: str) -> str:
     directory two levels up from the resolved path names the actual device
     (a platform device such as ``nct6775.656`` or a PCI address such as
     ``0000:2f:00.0``).
+
+    NVMe and some Wi-Fi drivers register the chip under a class device
+    instead (``.../0000:02:00.0/nvme/nvme0/hwmon1``). Two levels up is then
+    ``nvme``, the same for every drive, so the device is the bus device above.
     """
 
     parts = [sanitize(chip_name)]
@@ -79,6 +83,8 @@ def _device_key(chip_dir: Path, chip_name: str) -> str:
         resolved = chip_dir.resolve()
         # .../<device>/hwmon/hwmonN  ->  <device>
         candidate = resolved.parent.parent
+        if resolved.parent.name != "hwmon":
+            candidate = _bus_device(resolved.parent) or candidate
         if candidate.name and candidate.name != "hwmon":
             parts.append(sanitize(candidate.name))
         subsystem = candidate / "subsystem"
@@ -87,6 +93,17 @@ def _device_key(chip_dir: Path, chip_name: str) -> str:
     except OSError:
         pass
     return "-".join(parts)
+
+
+def _bus_device(start: Path) -> Path | None:
+    """The nearest ancestor on a bus (pci, platform...): its address is stable."""
+
+    for directory in (start, *start.parents):
+        if directory == Path("/sys/devices") or directory == directory.parent:
+            break
+        if "/bus/" in os.path.realpath(directory / "subsystem"):
+            return directory
+    return None
 
 
 def _label(chip_dir: Path, channel: str, fallback: str) -> str:

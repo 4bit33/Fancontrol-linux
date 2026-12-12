@@ -58,3 +58,35 @@ def test_implausible_temperatures_are_reported_as_unavailable(registry, simulato
     sensor = next(iter(registry.temps.values()))
     sensor.path.write_text("-273000\n")
     assert sensor.read() is None
+
+
+def _sysfs_device(root, path, subsystem):
+    device = root / "devices" / path
+    device.mkdir(parents=True, exist_ok=True)
+    (root / subsystem).mkdir(parents=True, exist_ok=True)
+    if not (device / "subsystem").exists():
+        (device / "subsystem").symlink_to(root / subsystem)
+    return device
+
+
+def test_two_nvme_drives_get_separate_identifiers(tmp_path):
+    # NVMe sits at .../<pci>/nvme/nvme0/hwmon1, not .../<device>/hwmon/hwmon1;
+    # both drives used to come out as "nvme-nvme", so one hid the other.
+    from fancontrol.hw.hwmon import _device_key
+
+    keys = []
+    for address, controller in (("0000:02:00.0", "nvme0"), ("0000:79:00.0", "nvme1")):
+        _sysfs_device(tmp_path, f"pci0000:00/{address}", "bus/pci")
+        nvme = _sysfs_device(tmp_path, f"pci0000:00/{address}/nvme/{controller}", "class/nvme")
+        (nvme / "hwmon9").mkdir()
+        keys.append(_device_key(nvme / "hwmon9", "nvme"))
+
+    assert keys == ["nvme-pci-0000_02_00.0", "nvme-pci-0000_79_00.0"]
+
+
+def test_usual_layout_keeps_its_identifier(tmp_path):
+    from fancontrol.hw.hwmon import _device_key
+
+    chip = _sysfs_device(tmp_path, "platform/nct6687.2592", "bus/platform") / "hwmon" / "hwmon4"
+    chip.mkdir(parents=True)
+    assert _device_key(chip, "nct6687") == "nct6687-platform-nct6687.2592"
