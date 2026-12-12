@@ -21,6 +21,8 @@
   configurations are unchanged.
 * A fan's name no longer jumps between one line and two as its speed crosses
   1000 rpm.
+* A curve that drives many fans lines up with the other cards in its row
+  rather than sitting lower down.
 
 ## 1.1.1 — 2026-09-24
 

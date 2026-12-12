@@ -88,5 +88,10 @@ class FlowLayout(QLayout):
 
 
 def card_policy() -> QSizePolicy:
-    """Cards keep the width they ask for, so the grid lines up."""
-    return QSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+    """Cards keep the width they ask for, so the grid lines up.
+
+    The height may grow: the layout gives a card with wrapped text the height
+    it needs at its width, and a card held to its size hint was centred in
+    that taller slot, sitting lower than the rest of its row.
+    """
+    return QSizePolicy(QSizePolicy.Fixed, QSizePolicy.Minimum)
