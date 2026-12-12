@@ -434,3 +434,17 @@ def test_a_gpu_fan_follows_its_own_gpu_by_default():
     board = Control(id="b", name="Case", output_id="hwmon:it87:pwm2")
     assert default_handover_sensor(board, inventory) == "hwmon:coretemp:temp1"
     assert default_threshold(board, inventory) == 50
+
+
+def test_a_fan_crossing_1000_rpm_does_not_rewrap_its_name(window, qapp):
+    # The rpm reading shares a column with the percentage beside the name;
+    # one more digit used to widen it and push the end of the name down.
+    card = next(c for c in window.cards.values() if isinstance(c, ControlCard))
+    card.name.setText("Control 1 - NVIDIA GeForce RTX 5070 Ti")
+    window.show()
+    widths = []
+    for rpm, percent in ((999, 9), (1001, 9), (999, 100), (12000, 100)):
+        card.update_status({"applied_percent": percent, "rpm": rpm})
+        qapp.processEvents()
+        widths.append(card.name.width())
+    assert len(set(widths)) == 1, widths

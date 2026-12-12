@@ -19,6 +19,8 @@
   right now and when that changes. This replaces the enable checkbox and the
   "firmware runs it below" field that was tucked away in the fan's settings;
   configurations are unchanged.
+* A fan's name no longer jumps between one line and two as its speed crosses
+  1000 rpm.
 
 ## 1.1.1 — 2026-09-24
 
