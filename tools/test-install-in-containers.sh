@@ -22,13 +22,14 @@ SOURCE="$(mktemp -d)"
 trap 'rm -rf "$SOURCE"' EXIT
 (cd "$REPO" && git ls-files -co --exclude-standard -z | xargs -0 cp --parents -t "$SOURCE")
 
-# image | command that makes bash and python3 available
+# image | command that brings the image up to date (install.sh refuses to
+# leave a system half updated) and makes bash and python3 available
 IMAGES=(
-    "registry.fedoraproject.org/fedora:44|dnf install -y -q python3 findutils >/dev/null"
-    "docker.io/library/ubuntu:24.04|apt-get update -qq && apt-get install -y -qq python3 >/dev/null"
-    "docker.io/library/debian:trixie|apt-get update -qq && apt-get install -y -qq python3 >/dev/null"
-    "docker.io/library/archlinux:latest|pacman -Sy --noconfirm --needed python >/dev/null"
-    "registry.opensuse.org/opensuse/tumbleweed:latest|zypper -q --non-interactive install python3 >/dev/null"
+    "registry.fedoraproject.org/fedora:44|dnf upgrade -y -q >/dev/null && dnf install -y -q python3 findutils >/dev/null"
+    "docker.io/library/ubuntu:24.04|apt-get update -qq && apt-get full-upgrade -y -qq >/dev/null && apt-get install -y -qq python3 >/dev/null"
+    "docker.io/library/debian:trixie|apt-get update -qq && apt-get full-upgrade -y -qq >/dev/null && apt-get install -y -qq python3 >/dev/null"
+    "docker.io/library/archlinux:latest|pacman -Syu --noconfirm --needed python >/dev/null"
+    "registry.opensuse.org/opensuse/tumbleweed:latest|zypper -q --non-interactive dup >/dev/null && zypper -q --non-interactive install python3 >/dev/null"
 )
 
 CHECK='
