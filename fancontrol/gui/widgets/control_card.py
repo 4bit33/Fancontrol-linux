@@ -270,6 +270,11 @@ class ControlCard(QFrame):
         self.rpm.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.rpm.setFont(small)
         grid.addWidget(self.rpm, 1, 2)
+        # Room for the widest reading from the start: otherwise a fan crossing
+        # 1000 rpm widens this column, narrows the name and re-wraps it.
+        self.reading.setMinimumWidth(self.reading.fontMetrics().horizontalAdvance("100%"))
+        self.rpm.setMinimumWidth(
+            self.rpm.fontMetrics().horizontalAdvance(tr("{rpm} rpm", rpm=88888)))
 
         self.bar = QProgressBar()
         self.bar.setRange(0, 100)

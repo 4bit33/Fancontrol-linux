@@ -434,3 +434,56 @@ def test_a_gpu_fan_follows_its_own_gpu_by_default():
     board = Control(id="b", name="Case", output_id="hwmon:it87:pwm2")
     assert default_handover_sensor(board, inventory) == "hwmon:coretemp:temp1"
     assert default_threshold(board, inventory) == 50
+
+
+def test_a_fan_crossing_1000_rpm_does_not_rewrap_its_name(window, qapp):
+    # The rpm reading shares a column with the percentage beside the name;
+    # one more digit used to widen it and push the end of the name down.
+    card = next(c for c in window.cards.values() if isinstance(c, ControlCard))
+    card.name.setText("Control 1 - NVIDIA GeForce RTX 5070 Ti")
+    window.show()
+    widths = []
+    for rpm, percent in ((999, 9), (1001, 9), (999, 100), (12000, 100)):
+        card.update_status({"applied_percent": percent, "rpm": rpm})
+        qapp.processEvents()
+        widths.append(card.name.width())
+    assert len(set(widths)) == 1, widths
+
+
+
+
+
+
+
+def test_a_curve_driving_many_fans_lines_up_with_its_row(qapp):
+    # The card lists every fan it drives. Held to its size hint, a card whose
+    # list wraps was shorter than the slot the layout gave it, so it was
+    # centred there and sat lower than the rest of its row.
+    from PySide6.QtWidgets import QWidget
+
+    from fancontrol.core.models import Control, TriggerCurve
+    from fancontrol.gui.widgets.cards import CurveCard
+    from fancontrol.gui.widgets.flow_layout import FlowLayout
+
+    curves = [TriggerCurve(id=name, name=name, sensor_id="gpu") for name in ("quiet", "busy")]
+    names = ["Bottom Fans", "Front Fans", "Rear Fans"] + [
+        f"Control {n} - NVIDIA GeForce RTX 5070 Ti" for n in range(1, 4)]
+    config = Config(curves=curves, controls=[
+        Control(id=f"c{n}", name=name, curve_id="busy") for n, name in enumerate(names)])
+    inventory = {"temperatures": [{"id": "gpu", "name": "GPU Temperature"}]}
+
+    host = QWidget()
+    flow = FlowLayout(host)
+    cards = [CurveCard(curve, config, inventory) for curve in curves]
+    for card in cards:
+        card.reading.setText("25 °C → 20%")
+        card.setFixedWidth(330)  # as Section.equalize() lines the grid up
+        flow.addWidget(card)
+    host.resize(1000, 600)
+    host.show()
+    qapp.processEvents()
+
+    quiet, busy = cards
+    assert busy.y() == quiet.y()
+    assert busy.height() >= busy.heightForWidth(busy.width())
+    host.close()
