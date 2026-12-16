@@ -77,6 +77,44 @@ CATALOG: dict[str, str] = {
     "As the system": "Як у системі",
     "Kept for your user only. The window restarts to switch.":
         "Зберігається лише для вашого користувача. Для зміни вікно перезапуститься.",
+    "Theme": "Тема",
+    "Dark": "Темна",
+    "Light": "Світла",
+    "The theme applies right away and is kept for your user only.":
+        "Тема застосовується одразу й зберігається лише для вашого користувача.",
+    "Background image": "Фонове зображення",
+    "Choose…": "Вибрати…",
+    "Clear": "Очистити",
+    "No image": "Без зображення",
+    "Open a background image": "Відкрити фонове зображення",
+    "Image files ({list});;All files (*)": "Файли зображень ({list});;Усі файли (*)",
+    "This file could not be read as an image.":
+        "Цей файл не вдалося прочитати як зображення.",
+    "Auto curves": "Автокриві",
+    "Build one curve per fan, each reading a suitable temperature sensor.":
+        "Створити по кривій на вентилятор, кожна читатиме підхожий датчик температури.",
+    "There are no fans to attach curves to. Create standalone "
+    "curves that only watch temperatures?":
+        "Немає вентиляторів, до яких прив'язати криві. Створити окремі "
+        "криві, які лише показують температури?",
+    "No temperature sensors were found.":
+        "Датчиків температури не знайдено.",
+    "Every sensor already has a curve.":
+        "Кожен датчик уже має криву.",
+    "Every fan already has a curve.":
+        "Кожен вентилятор уже має криву.",
+    "Create {count} curves?":
+        "Створити кривих: {count}?",
+    "Fans that already have a curve are left alone; "
+    "the rest are switched to their new curves.":
+        "Вентилятори, які вже мають криву, не чіпаються; "
+        "решта перемикаються на нові криві.",
+    "Revolutions per minute": "Оберти за хвилину",
+    "Percent": "Відсотки",
+    "Percent comes from nbfc, which talks to the embedded controller.\n"
+    "Falls back to revolutions when nbfc is not running.":
+        "Відсотки беруться з nbfc, який говорить із вбудованим контролером.\n"
+        "Якщо nbfc не запущено — показуються оберти.",
     "The new language is used from the next start. Restart the window now?":
         "Нова мова діятиме з наступного запуску. Перезапустити вікно зараз?",
     "Close and reopen the window to switch.": "Закрийте й знову відкрийте вікно, щоб змінити мову.",

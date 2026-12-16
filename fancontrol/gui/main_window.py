@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QProcess, Qt, QTimer, QUrl, Slot
-from PySide6.QtGui import QAction, QDesktopServices, QIcon, QKeySequence
+from PySide6.QtGui import QAction, QDesktopServices, QIcon, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -44,8 +44,9 @@ from PySide6.QtWidgets import (
 
 from .. import __version__
 from ..core.models import Config, validate
+from ..core import autocurves
 from .client import BaseProxy, ProxyError
-from . import i18n, updates
+from . import i18n, names, nbfc, theme, updates
 from .i18n import tr
 from .widgets.cards import CURVE_CARD_WIDTH, AddCard, CurveCard, Section, SensorCard
 from .widgets.control_card import ControlCard
@@ -113,18 +114,113 @@ class SettingsDialog(QDialog):
         ))
         self.check_updates.setChecked(updates.checking_enabled())
 
+        self.theme_name = QComboBox()
+        theme_system, theme_dark, theme_light = theme.THEMES
+        self.theme_name.addItem(tr("As the system"), theme_system)
+        self.theme_name.addItem(tr("Dark"), theme_dark)
+        self.theme_name.addItem(tr("Light"), theme_light)
+        self._initial_theme = theme.effective()
+        self.theme_name.setCurrentIndex(
+            max(0, self.theme_name.findData(self._initial_theme[0])))
+        self.theme_name.setToolTip(tr(
+            "The theme applies right away and is kept for your user only."))
+        self.theme_name.currentIndexChanged.connect(self._preview_theme)
+
+        self._background = self._initial_theme[1]
+        self.bg_label = QLabel()
+        bg_row = QHBoxLayout()
+        bg_row.setContentsMargins(0, 0, 0, 0)
+        bg_row.addWidget(self.bg_label, 1)
+        self.bg_choose = QPushButton(tr("Choose…"))
+        self.bg_choose.clicked.connect(self._choose_background)
+        bg_row.addWidget(self.bg_choose)
+        self.bg_clear = QPushButton(tr("Clear"))
+        self.bg_clear.clicked.connect(self._clear_background)
+        bg_row.addWidget(self.bg_clear)
+        bg_box = QWidget()
+        bg_box.setLayout(bg_row)
+        self._refresh_bg_label()
+
+        self.fan_display = QComboBox()
+        display_rpm, display_percent = nbfc.DISPLAYS
+        self.fan_display.addItem(tr("Revolutions per minute"), display_rpm)
+        self.fan_display.addItem(tr("Percent"), display_percent)
+        self._initial_display = nbfc.saved_display()
+        self.fan_display.setCurrentIndex(
+            max(0, self.fan_display.findData(self._initial_display)))
+        self.fan_display.setToolTip(tr(
+            "Percent comes from nbfc, which talks to the embedded controller.\n"
+            "Falls back to revolutions when nbfc is not running."))
+        self.fan_display.currentIndexChanged.connect(self._preview_display)
+
         form.addRow(tr("Update every"), self.interval)
         form.addRow(tr("Force full speed above"), self.critical)
         form.addRow(tr("Speed when a sensor fails"), self.failsafe)
         form.addRow("", self.restore)
         form.addRow(tr("Language"), self.language)
         form.addRow("", self.check_updates)
+        form.addRow(tr("Theme"), self.theme_name)
+        form.addRow(tr("Background image"), bg_box)
+        form.addRow(tr("Fan speeds"), self.fan_display)
         layout.addLayout(form)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+    def initial_theme(self) -> tuple[str, str]:
+        """The (theme, background) the dialog opened with, for reverting."""
+
+        return self._initial_theme
+
+    def initial_display(self) -> str:
+        """The fan display mode the dialog opened with, for reverting."""
+
+        return self._initial_display
+
+    def _preview_display(self) -> None:
+        """Remember how fan speeds show; the next status tick repaints."""
+
+        nbfc.save_display(self.fan_display.currentData())
+
+    def _preview_theme(self) -> None:
+        """Apply the chosen theme at once and remember it."""
+
+        name = self.theme_name.currentData()
+        theme.apply(QApplication.instance(), name, self._background)
+        theme.save_theme(name)
+
+    def _refresh_bg_label(self) -> None:
+        if self._background:
+            self.bg_label.setText(Path(self._background).name)
+            self.bg_label.setToolTip(self._background)
+        else:
+            self.bg_label.setText(tr("No image"))
+            self.bg_label.setToolTip("")
+
+    def _choose_background(self) -> None:
+        path, _filter = QFileDialog.getOpenFileName(
+            self, tr("Open a background image"), "",
+            tr("Image files ({list});;All files (*)", list=theme.IMAGE_PATTERNS))
+        if not path:
+            return
+        if QPixmap(path).isNull():
+            QMessageBox.warning(
+                self, tr("Background image"),
+                tr("This file could not be read as an image."))
+            return
+        self._background = path
+        self._refresh_bg_label()
+        theme.apply(QApplication.instance(), self.theme_name.currentData(),
+                    self._background)
+        theme.save_background(path)
+
+    def _clear_background(self) -> None:
+        self._background = ""
+        self._refresh_bg_label()
+        theme.apply(QApplication.instance(), self.theme_name.currentData(), "")
+        theme.save_background("")
 
     def chosen_language(self) -> str | None:
         """The newly chosen language ("" for the system's), or None if unchanged."""
@@ -180,6 +276,7 @@ class MainWindow(QMainWindow):
 
     def _build_ui(self) -> None:
         central = QWidget()
+        central.setObjectName("central")
         column = QVBoxLayout(central)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
@@ -295,6 +392,12 @@ class MainWindow(QMainWindow):
         action_add = QAction(QIcon.fromTheme("list-add"), tr("Add curve"), self)
         action_add.triggered.connect(self._add_curve)
         toolbar.addAction(action_add)
+
+        action_auto = QAction(QIcon.fromTheme("document-new"), tr("Auto curves"), self)
+        action_auto.setToolTip(tr(
+            "Build one curve per fan, each reading a suitable temperature sensor."))
+        action_auto.triggered.connect(self._auto_curves)
+        toolbar.addAction(action_auto)
 
         action_import = QAction(
             QIcon.fromTheme("document-import"), tr("Import from FanControl…"), self
@@ -463,7 +566,7 @@ class MainWindow(QMainWindow):
         for section in (self.temperatures_section, self.speeds_section):
             section.clear()
         self.sensor_cards.clear()
-        names = self.config.sensor_names
+        renames = self.config.sensor_names
         hidden_ids = set(self.config.hidden_sensors)
 
         for kind, section, key in (
@@ -477,8 +580,12 @@ class MainWindow(QMainWindow):
                 hidden += is_hidden
                 if is_hidden and not section.showing_hidden():
                     continue
+                chip = entry.get("device", {}).get("label", "")
+                display = (renames.get(entry["id"])
+                           or names.friendly_name(chip, entry["name"])
+                           or entry["name"])
                 card = SensorCard(
-                    entry["id"], names.get(entry["id"]) or entry["name"],
+                    entry["id"], display,
                     entry.get("device", {}).get("label", ""), kind,
                 )
                 card.renameRequested.connect(self._rename_sensor)
@@ -582,14 +689,30 @@ class MainWindow(QMainWindow):
             card.update_status(status)
 
         readings = {**status.get("temperatures", {}), **status.get("fans", {})}
+        unit = "rpm"
+        if nbfc.saved_display() == "percent":
+            speed = nbfc.current_speed()
+            if speed is not None:
+                # nbfc exposes one EC fan channel; every tile shows it.
+                unit = "percent"
+                readings = {**readings,
+                            **{sid: speed for sid in self._fan_ids()}}
         for sensor_id, card in self.sensor_cards.items():
-            card.update_value(readings.get(sensor_id))
+            if card.kind == "fan":
+                card.update_value(readings.get(sensor_id), unit=unit)
+            else:
+                card.update_value(readings.get(sensor_id))
 
         self._follow_calibrations(status)
 
         messages = status.get("messages", [])
         if messages:
             self.statusBar().showMessage(messages[0], 4000)
+
+    def _fan_ids(self) -> list[str]:
+        """Ids of the fan tiles, in inventory order."""
+
+        return [entry["id"] for entry in self.inventory.get("fans", [])]
 
     def _follow_calibrations(self, status: dict) -> None:
         """Show progress while a calibration runs, and react when it ends."""
@@ -705,6 +828,68 @@ class MainWindow(QMainWindow):
         self.config.curves.append(curve)
         self._after_curves_changed()
 
+    def _auto_curves(self) -> None:
+        """Build one curve per fan that has none, each on a suitable sensor."""
+
+        temps = self.inventory.get("temperatures", [])
+        if not self.config.controls:
+            self._auto_standalone(temps)
+            return
+        assignments = autocurves.plan(self.config, temps)
+        if not assignments:
+            QMessageBox.information(
+                self, tr("Auto curves"),
+                tr("Every fan already has a curve."))
+            return
+        lines = [self._assignment_line(a, temps) for a in assignments]
+        if QMessageBox.question(
+            self, tr("Auto curves"),
+            tr("Create {count} curves?", count=len(assignments)) + "\n\n"
+            + "\n".join(lines) + "\n\n"
+            + tr("Fans that already have a curve are left alone; "
+                 "the rest are switched to their new curves."),
+        ) != QMessageBox.Yes:
+            return
+        autocurves.apply(self.config, assignments)
+        self._after_curves_changed()
+
+    def _auto_standalone(self, temps: list) -> None:
+        """Curves that watch temperatures, for machines with no fans to drive."""
+
+        assignments = autocurves.plan_standalone(self.config, temps)
+        if not assignments:
+            if not temps:
+                QMessageBox.information(
+                    self, tr("Auto curves"),
+                    tr("No temperature sensors were found."))
+            else:
+                QMessageBox.information(
+                    self, tr("Auto curves"),
+                    tr("Every sensor already has a curve."))
+            return
+        lines = [self._assignment_line(a, temps) for a in assignments]
+        if QMessageBox.question(
+            self, tr("Auto curves"),
+            tr("There are no fans to attach curves to. Create standalone "
+               "curves that only watch temperatures?") + "\n\n"
+            + "\n".join(lines),
+        ) != QMessageBox.Yes:
+            return
+        autocurves.apply(self.config, assignments)
+        self._after_curves_changed()
+
+    def _assignment_line(self, assignment, temps: list) -> str:
+        chip = ""
+        for temp in temps:
+            if temp.get("id") == assignment.sensor_id:
+                chip = temp.get("device", {}).get("label", "")
+                break
+        sensor = (names.friendly_name(chip, assignment.sensor_name)
+                  or assignment.sensor_name)
+        if assignment.control_name:
+            return f"{assignment.control_name} → {sensor}"
+        return f"{assignment.curve_name} → {sensor}"
+
     def _edit_curve_by_id(self, curve_id: str) -> None:
         curve = self.config.curve_by_id(curve_id)
         if curve is None:
@@ -751,6 +936,15 @@ class MainWindow(QMainWindow):
     def _open_settings(self) -> None:
         dialog = SettingsDialog(self.config, self)
         if dialog.exec() != QDialog.Accepted:
+            # The theme and the fan display preview live, so put back
+            # what was there - the look and the saved choices alike.
+            name, background = dialog.initial_theme()
+            theme.save_theme(name)
+            theme.save_background(background)
+            theme.apply(QApplication.instance(), name, background)
+            nbfc.save_display(dialog.initial_display())
+            if self.latest_status:
+                self._on_status(self.latest_status)
             return
         dialog.apply_to(self.config)
         self._push_config()
