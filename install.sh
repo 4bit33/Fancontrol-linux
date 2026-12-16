@@ -121,25 +121,41 @@ pkg_install() {  # $1 manager, rest: packages. Non-zero on failure.
 # asking for PySide6 upgraded Qt and half of KDE and left the rest behind,
 # which broke the desktop until the system was updated. So check first, and
 # leave updating the system to the user.
-refuse_partial_upgrade() {  # $1 manager, rest: packages
-    local manager="$1" plan="" pattern update; shift
-    # Each dry run reports failure on purpose (it declines), hence || true.
+would_upgrade_installed() {  # $1 manager, rest: packages. Zero if it would.
+    local manager="$1" plan="" pattern; shift
+    [[ $# -eq 0 ]] && return 1
+    # dnf --assumeno exits non-zero on purpose, hence || true. If a dry run
+    # fails for any other reason (no network, a lock), the plan is empty and
+    # the install goes ahead as it did before this check.
     case "$manager" in
         dnf)     plan=$(LC_ALL=C dnf install --assumeno "$@" 2>/dev/null) || true
-                 pattern='^ *(Upgrading|Downgrading|Removing|Replacing)'
-                 update="sudo dnf upgrade --refresh" ;;
+                 pattern='^ *(Upgrading|Downgrading|Removing|Replacing)' ;;
         apt-get) plan=$(LC_ALL=C apt-get install -s "$@" 2>/dev/null) || true
-                 pattern='^(Inst [^ ]+ \[|Remv )'
-                 update="sudo apt-get update && sudo apt-get full-upgrade" ;;
+                 pattern='^(Inst [^ ]+ \[|Remv )' ;;
         zypper)  plan=$(LC_ALL=C zypper --non-interactive install --dry-run "$@" 2>/dev/null) || true
-                 pattern='going to be (upgraded|downgraded|REMOVED)'
-                 update="sudo zypper update (or zypper dup on Tumbleweed)" ;;
-        *)       return 0 ;;
+                 pattern='going to be (upgraded|downgraded|REMOVED)' ;;
+        # pacman: install.sh never refreshes the package lists (-Sy), so
+        # pacman -S installs versions that match what is already installed.
+        *)       return 1 ;;
     esac
-    grep -Eq "$pattern" <<< "$plan" || return 0
+    grep -Eq "$pattern" <<< "$plan"
+}
+
+update_command() {  # $1 manager
+    case "$1" in
+        dnf)     echo "sudo dnf upgrade --refresh" ;;
+        apt-get) echo "sudo apt-get update && sudo apt-get full-upgrade" ;;
+        zypper)  echo "sudo zypper update (sudo zypper dup on Tumbleweed)" ;;
+    esac
+}
+
+# For what the program cannot do without: stop before touching anything.
+refuse_partial_upgrade() {  # $1 manager, rest: packages
+    local manager="$1"; shift
+    would_upgrade_installed "$manager" "$@" || return 0
     red "Installing $* would also upgrade or remove packages already on this"
     red "system, leaving it half updated. Bring the system up to date first:"
-    red "    $update"
+    red "    $(update_command "$manager")"
     red "then run this again."
     exit 1
 }
@@ -188,7 +204,12 @@ check_dependencies() {
         read -ra names <<< "$(packages_for "$manager" "$what")"
         [[ ${#names[@]} -eq 0 ]] && continue
         info "Trying the distribution's ${names[*]}"
-        refuse_partial_upgrade "$manager" "${names[@]}"
+        # Optional, so rather than stop, leave the system alone and let the
+        # program's own environment fetch it from PyPI.
+        if would_upgrade_installed "$manager" "${names[@]}"; then
+            echo "    it would upgrade packages already installed, so it will come from PyPI instead"
+            continue
+        fi
         pkg_install "$manager" "${names[@]}" >/dev/null 2>&1 \
             || echo "    not available, it will come from PyPI instead"
     done
@@ -233,11 +254,23 @@ install_program() {
         manager="$(detect_package_manager)"
         read -ra libs <<< "$(packages_for "$manager" qtlibs)"
         info "Installing the libraries the window needs: ${libs[*]:-unknown for $manager}"
-        refuse_partial_upgrade "$manager" "${libs[@]}"
-        pkg_install "$manager" "${libs[@]}" >/dev/null 2>&1 || true
+        # Only the window needs these, so a system behind its repositories
+        # gets a warning rather than an install stopped halfway.
+        local behind=0
+        if would_upgrade_installed "$manager" "${libs[@]}"; then
+            behind=1
+        else
+            pkg_install "$manager" "${libs[@]}" >/dev/null 2>&1 || true
+        fi
         if ! "$VENV_DIR/bin/python" -c 'from PySide6 import QtWidgets' 2>/dev/null; then
             red "The window will not start: $("$VENV_DIR/bin/python" -c 'from PySide6 import QtWidgets' 2>&1 | tail -1)"
             red "The daemon and fanctl work without it."
+            if [[ $behind -eq 1 ]]; then
+                red "Installing ${libs[*]} would also upgrade packages already on this"
+                red "system, so it was skipped. Bring the system up to date with"
+                red "    $(update_command "$manager")"
+                red "and run this again for the window."
+            fi
         fi
     fi
 
