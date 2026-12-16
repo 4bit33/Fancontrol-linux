@@ -65,13 +65,18 @@ def _write_int(path: Path, value: int) -> bool:
         return False
 
 
-def _device_key(chip_dir: Path, chip_name: str) -> str:
+def _device_key(chip_dir: Path, chip_name: str, *, legacy: bool = False) -> str:
     """Build an identifier component that survives a reboot.
 
     ``/sys/class/hwmon/hwmon3`` is a symlink into ``/sys/devices/...``; the
     directory two levels up from the resolved path names the actual device
     (a platform device such as ``nct6775.656`` or a PCI address such as
     ``0000:2f:00.0``).
+
+    NVMe and some Wi-Fi drivers register the chip under a class device
+    instead (``.../0000:02:00.0/nvme/nvme0/hwmon1``). Two levels up is then
+    ``nvme``, the same for every drive, so the device is the bus device above.
+    ``legacy=True`` gives the key earlier versions built, for migration.
     """
 
     parts = [sanitize(chip_name)]
@@ -79,6 +84,8 @@ def _device_key(chip_dir: Path, chip_name: str) -> str:
         resolved = chip_dir.resolve()
         # .../<device>/hwmon/hwmonN  ->  <device>
         candidate = resolved.parent.parent
+        if not legacy and resolved.parent.name != "hwmon":
+            candidate = _bus_device(resolved.parent) or candidate
         if candidate.name and candidate.name != "hwmon":
             parts.append(sanitize(candidate.name))
         subsystem = candidate / "subsystem"
@@ -87,6 +94,17 @@ def _device_key(chip_dir: Path, chip_name: str) -> str:
     except OSError:
         pass
     return "-".join(parts)
+
+
+def _bus_device(start: Path) -> Path | None:
+    """The nearest ancestor on a bus (pci, platform...): its address is stable."""
+
+    for directory in (start, *start.parents):
+        if directory == Path("/sys/devices") or directory == directory.parent:
+            break
+        if "/bus/" in os.path.realpath(directory / "subsystem"):
+            return directory
+    return None
 
 
 def _label(chip_dir: Path, channel: str, fallback: str) -> str:
@@ -211,12 +229,16 @@ class HwmonBackend:
         for chip_dir in sorted(self.root.iterdir(), key=lambda p: p.name):
             chip_name = _read_text(chip_dir / "name") or chip_dir.name
             key = _device_key(chip_dir, chip_name)
+            details = {"path": str(chip_dir)}
+            legacy_key = _device_key(chip_dir, chip_name, legacy=True)
+            if legacy_key != key:
+                details["legacy_key"] = legacy_key
             device = DeviceInfo(
                 key=key,
                 chip=chip_name,
                 label=chip_name,
                 backend=self.name,
-                details={"path": str(chip_dir)},
+                details=details,
             )
             temps.extend(self._temps(chip_dir, device))
             fans.extend(self._fans(chip_dir, device))
