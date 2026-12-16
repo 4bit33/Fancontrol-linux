@@ -34,8 +34,10 @@
 * Packaging lives in `packaging/fedora/` and `packaging/arch/`.
 * `install.sh` no longer leaves a system half updated. If installing what
   it needs would also upgrade packages already installed (on Fedora, asking
-  for PySide6 could upgrade Qt and half of KDE), it stops and asks you to
-  update the system first.
+  for PySide6 could upgrade Qt and half of KDE), it leaves those packages
+  alone: PySide6 and dasbus then come from PyPI, and the libraries only the
+  window needs are skipped with a warning. It stops and asks you to update
+  the system first only for what the program cannot do without.
 
 ### Sensors
 
