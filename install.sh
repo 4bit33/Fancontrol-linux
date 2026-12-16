@@ -117,6 +117,33 @@ pkg_install() {  # $1 manager, rest: packages. Non-zero on failure.
     esac
 }
 
+# Installing a package can also upgrade packages it depends on. On Fedora,
+# asking for PySide6 upgraded Qt and half of KDE and left the rest behind,
+# which broke the desktop until the system was updated. So check first, and
+# leave updating the system to the user.
+refuse_partial_upgrade() {  # $1 manager, rest: packages
+    local manager="$1" plan="" pattern update; shift
+    # Each dry run reports failure on purpose (it declines), hence || true.
+    case "$manager" in
+        dnf)     plan=$(LC_ALL=C dnf install --assumeno "$@" 2>/dev/null) || true
+                 pattern='^ *(Upgrading|Downgrading|Removing|Replacing)'
+                 update="sudo dnf upgrade --refresh" ;;
+        apt-get) plan=$(LC_ALL=C apt-get install -s "$@" 2>/dev/null) || true
+                 pattern='^(Inst [^ ]+ \[|Remv )'
+                 update="sudo apt-get update && sudo apt-get full-upgrade" ;;
+        zypper)  plan=$(LC_ALL=C zypper --non-interactive install --dry-run "$@" 2>/dev/null) || true
+                 pattern='going to be (upgraded|downgraded|REMOVED)'
+                 update="sudo zypper update (or zypper dup on Tumbleweed)" ;;
+        *)       return 0 ;;
+    esac
+    grep -Eq "$pattern" <<< "$plan" || return 0
+    red "Installing $* would also upgrade or remove packages already on this"
+    red "system, leaving it half updated. Bring the system up to date first:"
+    red "    $update"
+    red "then run this again."
+    exit 1
+}
+
 require_systemd() {
     if ! command -v systemctl >/dev/null || [[ ! -d /run/systemd/system ]]; then
         red "This needs systemd, which is not running here."
@@ -146,6 +173,7 @@ check_dependencies() {
             packages+=("${names[@]}")
         done
         info "Installing: ${packages[*]:-nothing known for $manager}"
+        refuse_partial_upgrade "$manager" "${packages[@]}"
         if ! pkg_install "$manager" "${packages[@]}"; then
             red "Could not install what this needs. Install PyGObject, Python's"
             red "venv support and lm-sensors yourself, then run this again."
@@ -160,6 +188,7 @@ check_dependencies() {
         read -ra names <<< "$(packages_for "$manager" "$what")"
         [[ ${#names[@]} -eq 0 ]] && continue
         info "Trying the distribution's ${names[*]}"
+        refuse_partial_upgrade "$manager" "${names[@]}"
         pkg_install "$manager" "${names[@]}" >/dev/null 2>&1 \
             || echo "    not available, it will come from PyPI instead"
     done
@@ -204,6 +233,7 @@ install_program() {
         manager="$(detect_package_manager)"
         read -ra libs <<< "$(packages_for "$manager" qtlibs)"
         info "Installing the libraries the window needs: ${libs[*]:-unknown for $manager}"
+        refuse_partial_upgrade "$manager" "${libs[@]}"
         pkg_install "$manager" "${libs[@]}" >/dev/null 2>&1 || true
         if ! "$VENV_DIR/bin/python" -c 'from PySide6 import QtWidgets' 2>/dev/null; then
             red "The window will not start: $("$VENV_DIR/bin/python" -c 'from PySide6 import QtWidgets' 2>&1 | tail -1)"

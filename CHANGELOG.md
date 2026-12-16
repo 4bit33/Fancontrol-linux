@@ -10,6 +10,10 @@
   command, and `install.sh` refuses to write over the package. CI runs the
   tests on Arch as well as Ubuntu and Fedora.
 * Packaging lives in `packaging/fedora/` and `packaging/arch/`.
+* `install.sh` no longer leaves a system half updated. If installing what
+  it needs would also upgrade packages already installed (on Fedora, asking
+  for PySide6 could upgrade Qt and half of KDE), it stops and asks you to
+  update the system first.
 
 ### Window
 
