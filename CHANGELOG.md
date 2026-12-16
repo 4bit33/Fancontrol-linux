@@ -17,6 +17,12 @@
 * "Auto curves" builds one curve per fan that has none, each reading
   a suitable temperature sensor, and switches those fans to their new curves.
   With nothing controllable it offers standalone CPU/GPU watcher curves instead.
+* Every fan card has a switch for who drives the fan: **Firmware**, **My
+  curve**, or **Both** — the firmware while it is cool and your curve from a
+  temperature you set on the card. In "Both" the card says who has the fan
+  right now and when that changes. This replaces the enable checkbox and the
+  "firmware runs it below" field that was tucked away in the fan's settings;
+  configurations are unchanged.
 
 ### Installing
 
@@ -30,15 +36,6 @@
   it needs would also upgrade packages already installed (on Fedora, asking
   for PySide6 could upgrade Qt and half of KDE), it stops and asks you to
   update the system first.
-
-### Window
-
-* Every fan card has a switch for who drives the fan: **Firmware**, **My
-  curve**, or **Both** — the firmware while it is cool and your curve from a
-  temperature you set on the card. In "Both" the card says who has the fan
-  right now and when that changes. This replaces the enable checkbox and the
-  "firmware runs it below" field that was tucked away in the fan's settings;
-  configurations are unchanged.
 
 ## 1.1.1 — 2026-09-24
 
