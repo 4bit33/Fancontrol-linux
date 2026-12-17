@@ -4,7 +4,7 @@
 # The AUR package for fancontrol-linux. To publish a release (needs an AUR
 # account with an SSH key, see https://wiki.archlinux.org/title/AUR):
 #
-#   tools/aur-publish.sh v1.2.1
+#   tools/aur-publish.sh v1.2.2
 #
 # which copies this file with the release's checksum and a fresh .SRCINFO
 # into the AUR repository. pkgver follows the program's version; bump it
@@ -20,7 +20,7 @@
 # makepkg uses the archive that is already there instead of downloading one.
 pkgbase=fancontrol-linux
 pkgname=('fancontrol-linux' 'fancontrol-linux-nvidia')
-pkgver=1.2.1
+pkgver=1.2.2
 pkgrel=1
 pkgdesc="Fan control for Linux, in the shape of FanControl for Windows"
 arch=('any')
