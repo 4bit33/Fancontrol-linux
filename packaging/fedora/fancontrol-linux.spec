@@ -1,5 +1,5 @@
 Name:           fancontrol-linux
-Version:        1.2.1
+Version:        1.2.2
 Release:        1%{?dist}
 Summary:        Fan control in the shape of FanControl for Windows
 
@@ -139,6 +139,9 @@ systemctl try-restart fancontrold.service >/dev/null 2>&1 || :
 
 
 %changelog
+* Thu Dec 17 2026 W1zago <jura.dukui@gmail.com> - 1.2.2-1
+- The theme test no longer reads the builder's own settings
+
 * Thu Dec 17 2026 W1zago <jura.dukui@gmail.com> - 1.2.1-1
 - Themes, fan speeds in percent, friendly sensor names and Auto curves
 - Each NVMe drive gets its own sensor
