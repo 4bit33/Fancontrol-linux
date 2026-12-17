@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased (1.2.0)
+## 1.2.1 — 2026-12-17
+
+The first release with these changes. A `v1.2.0` tag exists from an earlier
+fork but was never released, so the number moves on to 1.2.1.
 
 ### Window
 
