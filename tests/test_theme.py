@@ -29,7 +29,10 @@ def store(tmp_path):
     return QSettings(str(tmp_path / "gui.conf"), QSettings.IniFormat)
 
 
-def test_the_system_is_the_default(monkeypatch):
+def test_the_system_is_the_default(monkeypatch, store):
+    # An empty store, not the real one: a theme the person running the tests
+    # once picked in the window must not change the answer.
+    monkeypatch.setattr(theme, "settings", lambda: store)
     monkeypatch.delenv("FANCONTROL_THEME", raising=False)
     assert theme.choose_theme() == "system"
     assert theme.choose_theme(requested="nope") == "system"

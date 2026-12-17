@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Installing
+
+* Building the Arch package no longer fails its tests on a machine where
+  someone picked a theme in the window: one test read the real settings.
+
 ## 1.2.1 — 2026-12-17
 
 The first release with these changes. A `v1.2.0` tag exists from an earlier
